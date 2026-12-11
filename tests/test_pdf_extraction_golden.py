@@ -20,6 +20,27 @@ advisories that landed after 6.19.0, and there is no patched version that keeps 
 glued spacing.
 What must not happen again is shipping such a change without noticing it.
 
+On 2026-12-11 seventeen upstream pypdf advisories, not yet listed by the audit feeds, forced a
+bump from 6.21.4 to 7.3.1. The golden is re-recorded under 7.3.1. On this fixture only spaces
+inside lines changed, and every other character and every line break is the same. pypdf #4377,
+released in 7.1.0, keeps the word gap that opens a TJ array right after a font change. That turns
+"radiusrof entityv" into "radius r of entity v" and "Extraction:We" into "Extraction: We". The
+same change counts TJ offsets in the text width. That drops the stray space in "(C) :" and joins
+subscripts as "idi", the way this page already printed "posi". The last commit of #4377 also
+put a space before the punctuation in "predij ,", "objj ," and "dij )". pypdf #4589, released
+in 7.3.0, raises the word-gap threshold for fonts without a space glyph and removes those three
+spaces again. Neither change is in the pypdf changelog, so each was confirmed by extracting this
+fixture at the commit and at its parent. The change is accepted because a model now reads words
+separated where the page separates them.
+
+The same bump was also checked on all ten pages of an earlier build of the paper, whose PDF and
+LaTeX source are not in this repository.
+Against 6.21.4, version 7.3.1 adds 184 spaces and removes 56 across the paper. Every removed
+space is a stray one, such as the space in "[ 1, 19]" or "Y . Li". pypdf 7.2.0 also changed two
+math glyphs on page 5. It turns "X" into the summation sign and a control character into "{".
+Both changes match that build's LaTeX source, but this fixture cannot see them because page 4 has
+neither glyph.
+
 The fixture is page 4 of an earlier build of paper/spatial_atlas.pdf, carried as its own file so that rebuilding the
 paper cannot break this test. It is kept because it uses an embedded subset font. A PDF using a
 standard font such as Helvetica extracts identically across these versions, so it would pass on
@@ -33,11 +54,11 @@ from fieldwork.vision import VisionPipeline
 
 FIXTURE = Path(__file__).parent / "fixtures" / "kerned_subset_font.pdf"
 
-# The golden was recorded under pypdf 6.21.2. The 2026-11-05 bump to 6.21.4 left it unchanged,
-# so it was not re-recorded. A failure here is not automatically a bug. It means the extracted
-# text moved, so diff the output against this hash's provenance and decide whether the new text
-# is acceptable before updating the constant.
-EXPECTED_SHA256 = "2e14cb3cf84480bd9138a697a9ee3c94c5b4d418e550546a3a4446877ec5735a"
+# The golden was re-recorded under pypdf 7.3.1 on 2026-12-11. The hash it replaced, 2e14cb3c, was
+# recorded under 6.21.2 and held through 6.21.4. A failure here is not automatically a bug. It
+# means the extracted text moved, so diff the output against this hash's provenance and decide
+# whether the new text is acceptable before updating the constant.
+EXPECTED_SHA256 = "1a26155fc72cf39f93332b456360d4178b99ffa03cf0ce80e529cc535140ad31"
 
 # Spacing restored in 6.21.x relative to the accepted 6.16.x regression. Asserted by name so a
 # future bump that glues these tokens again is a clear failure rather than a bare hash mismatch.

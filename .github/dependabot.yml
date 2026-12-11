@@ -1,5 +1,5 @@
 # Dependabot security updates for uv.lock. It opens a PR when GitHub's advisory database flags
-# a locked package, so the bump the nightly pip-audit gate keeps asking for arrives on its own.
+# a locked package, so the bump that the CI pip-audit job reports arrives on its own.
 # Version updates are off. open-pull-requests-limit: 0 stops routine upgrade PRs, and security
 # PRs have their own fixed limit that this setting does not touch. All security fixes for the
 # lock are grouped into one PR. This file does nothing until "Dependabot alerts" and
@@ -15,6 +15,9 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 0
+    # Assigns each security PR to the owner, so a waiting fix sends its own notice.
+    assignees:
+      - "arunshar"
     groups:
       uv-security:
         applies-to: security-updates

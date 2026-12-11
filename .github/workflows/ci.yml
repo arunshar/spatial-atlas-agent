@@ -31,6 +31,11 @@ jobs:
 
   unit-tests:
     runs-on: ubuntu-latest
+    # pytest-timeout fails a hang in the test's own thread or event loop. A hang inside a worker
+    # thread (asyncio.to_thread or ThreadPoolExecutor.result) is marked failed, but the run can
+    # still block on loop or executor teardown. This job limit ends such a run after 20 minutes,
+    # well short of the 6-hour default.
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

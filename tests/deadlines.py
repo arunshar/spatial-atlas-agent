@@ -2,14 +2,44 @@
 
 Tests import this module by its own name, as in `from deadlines import within`, the same way they
 import fakes. Wrap each await that a production regression could leave waiting forever in within,
-and settle each task that a test starts in a finally block.
+and settle each task that a test starts in a finally block. These helpers fail a test with a
+message that names the missing result. The suite-wide pytest-timeout limit in pyproject.toml is
+the backstop for any await that no helper wraps. It fails a hang in the test's own thread or event
+loop. A hang inside a worker thread can still hold the run until the CI job limit ends it.
+lift_limit_for_cluster_tests keeps the suite-wide limit off the opt-in cluster tests.
 """
 
 import asyncio
+import os
 
 import pytest
 
 DEADLINE_SECONDS = 5
+
+# Tests with these markers run opt-in on a GPU cluster against real servers.
+CLUSTER_MARKERS = ("e2e", "gpu")
+
+
+def lift_limit_for_cluster_tests(config, items):
+    """Exempt tests marked e2e or gpu from the suite-wide limit that pyproject.toml sets.
+
+    A legitimate cluster run can take far longer than that limit, so each such test gets a timeout
+    marker of 0, which pytest-timeout reads as no limit. A test that carries its own timeout marker
+    keeps it. A limit that the operator passed with --timeout or PYTEST_TIMEOUT applies to every
+    test, cluster tests included, because the operator chose it for this run.
+
+    An ini override passed with -o timeout=N does not reach e2e and gpu tests, because this hook
+    still gives them a marker of 0, and a marker outranks the ini value. Pass --timeout N to limit
+    them. The exemption comes from tests/conftest.py, so a run of a folder that does not load that
+    file (such as sessions/msi alone in the private repo) does not get it. Pass --timeout 0 there.
+    """
+    if config.getoption("timeout", None) is not None or os.environ.get("PYTEST_TIMEOUT"):
+        return
+    for item in items:
+        if item.get_closest_marker("timeout") is not None:
+            continue
+        if any(item.get_closest_marker(name) is not None for name in CLUSTER_MARKERS):
+            item.add_marker(pytest.mark.timeout(0))
 
 
 async def within(awaitable, failure, timeout=DEADLINE_SECONDS, watch=None):

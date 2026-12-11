@@ -8,6 +8,7 @@ import io
 import socket
 
 import pytest
+from deadlines import lift_limit_for_cluster_tests
 
 from config import Config
 from llm import LLMClient
@@ -24,6 +25,12 @@ def pytest_addoption(parser):
 def pytest_configure(config):
     for marker in ("unit", "integration", "smoke", "e2e", "gpu", "network", "slow"):
         config.addinivalue_line("markers", marker)
+
+
+def pytest_collection_modifyitems(config, items):
+    # The suite-wide limit in pyproject.toml would fail a legitimate long cluster run, so tests
+    # marked e2e or gpu run without it.
+    lift_limit_for_cluster_tests(config, items)
 
 
 @pytest.fixture(autouse=True)

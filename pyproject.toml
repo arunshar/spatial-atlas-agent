@@ -72,6 +72,12 @@ test = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=5.0.0",
+    # pytest-timeout fails a test that runs past the limit in [tool.pytest.ini_options] when the
+    # hang is in the test's own thread or event loop. PyPI marks 2.5.0 as yanked, so 2.4.0 is the
+    # newest release that a resolver will pick. 2.4.0 detects a debugger registered through
+    # sys.monitoring, which Python 3.12 added, so it does not fail a test that sits at a
+    # breakpoint in such a debugger. With the signal method, an older release would fail that test.
+    "pytest-timeout>=2.4.0",
     "hypothesis>=6.100.0",
     "httpx>=0.28.1",
 ]
@@ -122,6 +128,24 @@ target-version = "py312"
 # enforces that, because a src. prefix would load a second copy of the module.
 pythonpath = ["src", "."]
 asyncio_mode = "auto"
+# pytest-timeout fails a test that runs longer than this many seconds when the hang is in the
+# test's own thread or event loop. A hang inside a worker thread (asyncio.to_thread or
+# ThreadPoolExecutor.result) is marked failed, but the run can still block on loop or executor
+# teardown until the CI job limit in .github/workflows/ci.yml ends it. Many tests in
+# tests/test_eval_bench.py await run_benchmark with no deadline of their own, and run_benchmark
+# waits on its completed queue with no deadline either. The limit sits here so that every
+# pytest run gets it, in CI and on a laptop alike. On 2026-12-11 the slowest test took under 3
+# seconds in local runs with coverage, so 60 seconds leaves at least 20 times that for a slow CI
+# runner. It also sits well above the 5-second
+# deadlines in tests/deadlines.py, so those helpers still report a hang with their own clearer
+# message first. The limit covers fixture setup and teardown as well as the test body.
+# The signal method raises the failure inside the stuck test, so pytest records it, runs the
+# remaining tests and still prints the coverage report. The thread method would end the whole
+# process with os._exit and lose every later result. The signal method uses SIGALRM, and
+# neither src nor tests uses that signal. tests/conftest.py lifts this limit for tests marked
+# e2e or gpu, because those run opt-in on a GPU cluster and can legitimately take far longer.
+timeout = 60
+timeout_method = "signal"
 addopts = "-m 'not e2e and not gpu' -ra"
 # Collect only the tests directory.
 testpaths = ["tests"]

@@ -13,6 +13,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
+from deadlines import settle, within
 from fakes import FakeFieldWorkHandler, FakeLLM
 
 import eval_bench as driver
@@ -600,16 +601,28 @@ async def test_completed_rows_are_journaled_before_an_earlier_sample_finishes(tm
             worker_factory=build_worker,
         )
     )
-    await asyncio.wait_for(fast_finished.wait(), timeout=1)
-    prediction_path = output / driver.PREDICTIONS_FILENAME
-    for _attempt in range(100):
-        if prediction_path.is_file() and prediction_path.stat().st_size:
-            break
-        await asyncio.sleep(0)
-    assert [row["sample_id"] for row in _records(prediction_path)] == [2]
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    try:
+        await within(fast_finished.wait(), "The fast sample never finished.", watch=task)
+        prediction_path = output / driver.PREDICTIONS_FILENAME
+        for _attempt in range(100):
+            if prediction_path.is_file() and prediction_path.stat().st_size:
+                break
+            await asyncio.sleep(0)
+        assert [row["sample_id"] for row in _records(prediction_path)] == [2]
+        task.cancel()
+        # A cancelled run must cancel its unfinished workers. If it stops doing that, it waits
+        # on the slow worker forever, and the deadline turns that hang into a failure.
+        with pytest.raises(asyncio.CancelledError):
+            await within(
+                task,
+                "The cancelled benchmark run did not finish. It should cancel its unfinished "
+                "workers.",
+            )
+    finally:
+        # The slow worker must not outlive this test, so release it and settle the run even
+        # when an assertion above has failed.
+        slow_release.set()
+        await settle(task)
 
 
 @pytest.mark.asyncio
@@ -1370,8 +1383,15 @@ async def test_shutdown_litellm_bounds_flush_and_continues_cleanup():
         events.append("close_clients")
 
     worker = SimpleNamespace(flush=flush, stop=stop)
+    # Only the flush timeout inside _shutdown_litellm ends this flush. If that timeout regresses,
+    # the outer deadline fails the test. pytest.fail raises an exception that
+    # pytest.raises(RuntimeError) does not catch, so a regression cannot pass as the expected
+    # error.
     with pytest.raises(RuntimeError, match="flush=TimeoutError"):
-        await driver._shutdown_litellm(worker, close_clients, flush_timeout_seconds=0.01)
+        await within(
+            driver._shutdown_litellm(worker, close_clients, flush_timeout_seconds=0.01),
+            "The LiteLLM shutdown did not return. Its flush timeout should end the hung flush.",
+        )
 
     assert events == ["flush", "stop", "close_clients"]
 

@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
+from deadlines import settle, within
 
 from budgeted_llm import BudgetedLLMClient, TokenBudgetExceeded, _message_tokens
 from config import Config
@@ -57,14 +58,25 @@ async def test_concurrent_calls_cannot_oversubscribe_budget(monkeypatch):
     monkeypatch.setattr(LLMClient, "generate", blocked_generate)
     client = BudgetedLLMClient(Config(max_tokens_per_task=100))
     first = asyncio.create_task(client.generate("x", max_tokens=99))
-    await entered.wait()
+    try:
+        await within(entered.wait(), "The first call never reached the provider.", watch=first)
 
-    with pytest.raises(TokenBudgetExceeded):
-        await client.generate("second", max_tokens=1)
+        # A lost reservation lets this call into blocked_generate, where it would wait on
+        # release forever. The deadline turns that hang into a failure within seconds.
+        with pytest.raises(TokenBudgetExceeded):
+            await within(
+                client.generate("second", max_tokens=1),
+                "The second call did not return. The reserved budget should reject it at once.",
+            )
 
-    release.set()
-    assert await first == "ok"
-    assert client.budget_remaining == 0
+        release.set()
+        assert await within(first, "The first call did not finish after release.") == "ok"
+        assert client.budget_remaining == 0
+    finally:
+        # The first call must not outlive this test, so release it and settle its task even
+        # when an assertion above has failed.
+        release.set()
+        await settle(first)
 
 
 @pytest.mark.asyncio

@@ -7,6 +7,7 @@ import types
 from pathlib import Path
 
 import pytest
+from deadlines import settle, within
 
 import mlebench.handler as handler_module
 from mlebench.handler import MLEBenchHandler
@@ -120,10 +121,12 @@ async def test_work_directory_is_removed_for_every_terminal_path(tmp_path, monke
     payload = _tar_bytes([("data/train.csv", b"x,y\n1,2\n", None)])
     handler = _handler()
     extracted: list[Path] = []
+    work_dir_ready = asyncio.Event()
 
     async def fake_inner(self, _text, _file_parts, _updater):
         work_dir = self._extract_competition([("competition.tar.gz", "application/gzip", payload)])
         extracted.append(work_dir)
+        work_dir_ready.set()
         assert work_dir.exists()
         if outcome == "failure":
             raise RuntimeError("expected failure")
@@ -139,11 +142,19 @@ async def test_work_directory_is_removed_for_every_terminal_path(tmp_path, monke
             await handler.handle("task", [], object())
     else:
         task = asyncio.create_task(handler.handle("task", [], object()))
-        while not extracted:
-            await asyncio.sleep(0)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+        try:
+            # The handler can fail before fake_inner extracts the archive, for example at the
+            # code-execution gate. The deadline then raises the handler's own error, and the
+            # test fails within seconds.
+            await within(
+                work_dir_ready.wait(), "The handler never extracted the archive.", watch=task
+            )
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await within(task, "The handler did not stop after it was cancelled.")
+        finally:
+            # The handler task must not outlive this test, even when a step above has failed.
+            await settle(task)
 
     assert extracted
     assert not extracted[0].exists()

@@ -1246,7 +1246,19 @@ def _inject_spatial_agent(monkeypatch, sam3_available=True, recon_available=True
         monkeypatch.setitem(sys.modules, name, mod)
 
 
+def _unset_gpu_server_url(monkeypatch):
+    """Start with SPATIALCLAW_GPU_SERVER_URL unset and restore its original state at teardown.
+
+    _ensure_tools calls os.environ.setdefault on this variable. The setenv comes first so
+    that monkeypatch records the original state. A delenv on an unset variable records
+    nothing, so the value that setdefault writes would otherwise outlive the test.
+    """
+    monkeypatch.setenv("SPATIALCLAW_GPU_SERVER_URL", "placeholder")
+    monkeypatch.delenv("SPATIALCLAW_GPU_SERVER_URL")
+
+
 def test_ensure_tools_constructs_when_available(monkeypatch):
+    _unset_gpu_server_url(monkeypatch)
     _inject_spatial_agent(monkeypatch)
     b = MetricPerceptionBackend(Config())
     b._ensure_tools()
@@ -1254,6 +1266,7 @@ def test_ensure_tools_constructs_when_available(monkeypatch):
 
 
 def test_ensure_tools_raises_when_server_unavailable(monkeypatch):
+    _unset_gpu_server_url(monkeypatch)
     _inject_spatial_agent(monkeypatch, sam3_available=False)
     b = MetricPerceptionBackend(Config())
     with pytest.raises(RuntimeError, match="GPU tool server"):
@@ -1261,6 +1274,7 @@ def test_ensure_tools_raises_when_server_unavailable(monkeypatch):
 
 
 def test_ensure_tools_raises_when_reconstruction_is_unavailable(monkeypatch):
+    _unset_gpu_server_url(monkeypatch)
     _inject_spatial_agent(monkeypatch, recon_available=False)
     b = MetricPerceptionBackend(Config())
     with pytest.raises(RuntimeError, match="GPU tool server"):

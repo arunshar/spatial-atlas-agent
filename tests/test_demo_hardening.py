@@ -69,7 +69,11 @@ def test_gpu_server_url_is_defaulted_so_discovery_cannot_hang(monkeypatch) -> No
     """
     from fieldwork import perception
 
-    monkeypatch.delenv("SPATIALCLAW_GPU_SERVER_URL", raising=False)
+    # The setenv comes first so that monkeypatch records the variable's original state.
+    # A delenv on an unset variable records nothing, so the value that setdefault writes
+    # would otherwise outlive this test and reach every later test in the session.
+    monkeypatch.setenv("SPATIALCLAW_GPU_SERVER_URL", "placeholder")
+    monkeypatch.delenv("SPATIALCLAW_GPU_SERVER_URL")
     backend = perception.MetricPerceptionBackend.__new__(
         perception.MetricPerceptionBackend
     )

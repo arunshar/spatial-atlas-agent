@@ -15,7 +15,7 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from src.server import ConcurrencyLimitMiddleware
+from server import ConcurrencyLimitMiddleware
 
 
 def _app_with_limit(maximum: int) -> Starlette:
@@ -67,7 +67,7 @@ def test_gpu_server_url_is_defaulted_so_discovery_cannot_hang(monkeypatch) -> No
     branch that this variable selects comes from a local modification of
     SpatialClaw, and NVIDIA's public release does not read the variable.
     """
-    from src.fieldwork import perception
+    from fieldwork import perception
 
     monkeypatch.delenv("SPATIALCLAW_GPU_SERVER_URL", raising=False)
     backend = perception.MetricPerceptionBackend.__new__(
@@ -96,7 +96,7 @@ def test_an_operator_supplied_gpu_url_is_never_overwritten(monkeypatch) -> None:
     `setdefault` is load-bearing here. Overwriting would silently point a real
     benchmark run at a closed port, which is far worse than the hang it prevents.
     """
-    from src.fieldwork import perception
+    from fieldwork import perception
 
     operator_url = "http://192.0.2.10:18072"
     monkeypatch.setenv("SPATIALCLAW_GPU_SERVER_URL", operator_url)

@@ -115,9 +115,11 @@ target-version = "py312"
 "src/mlebench/strategies/leaks.py" = ["BLE001"]
 
 [tool.pytest.ini_options]
-# The tests import eval_bench, eval_smoke and src.* modules from the repository root, so the root
-# is on the path as well as src. litellm 1.103.10 appended the working directory to sys.path when
-# it was imported, and the suite relied on that by accident. litellm 1.112.4 no longer does it.
+# The tests import eval_bench and eval_smoke from the repository root, so the root is on the path
+# as well as src. litellm 1.103.10 appended the working directory to sys.path when it was
+# imported, and the suite relied on that by accident. litellm 1.112.4 no longer does it. Tests
+# import application modules by their own names, and tests/test_no_src_prefixed_imports.py
+# enforces that, because a src. prefix would load a second copy of the module.
 pythonpath = ["src", "."]
 asyncio_mode = "auto"
 addopts = "-m 'not e2e and not gpu' -ra"

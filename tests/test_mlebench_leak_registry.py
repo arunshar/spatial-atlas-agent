@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import dataclasses
 
-from src.mlebench.strategies import leaks
-from src.mlebench.strategies.leaks import LeakHint, match_leak
+from mlebench.strategies import leaks
+from mlebench.strategies.leaks import LeakHint, match_leak
 
 
 def _exploding_hint() -> LeakHint:

@@ -5,7 +5,24 @@ Shared fixtures for all test modules.
 """
 
 import io
+import os
 import socket
+
+# src/server.py calls load_dotenv() when it is imported. tests/test_request_size_middleware.py
+# and tests/test_demo_hardening.py import server during collection. litellm, which server and
+# this file import, also calls load_dotenv() at import. Without this line, a .env file that
+# either call finds, such as one in src or in the repository root, would write its values into
+# os.environ for the whole session, outside monkeypatch. python-dotenv 1.2.2 skips loading when
+# PYTHON_DOTENV_DISABLED is one of 1, true, t, yes or y, compared without case, and this one
+# variable gates both calls. The line is unconditional, so an exported value such as 0
+# cannot turn loading back on. The line covers every pytest run that loads this conftest. Pytest
+# imports this file before it collects any test module under tests, including when a single test
+# file is named on the command line, so the variable is set before the first import of server.
+# Test subprocesses inherit it too. The server still loads .env outside pytest. Opt-in e2e and
+# gpu runs under pytest no longer get settings from a .env file, so export them first, for
+# example with set -a, then . ./.env, then set +a. tests/test_dotenv_isolation.py fails if this
+# line is removed or moved into a fixture.
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
 import pytest
 from deadlines import lift_limit_for_cluster_tests
